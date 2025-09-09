@@ -52,3 +52,16 @@ class CityGraph:
                 for v in self.city_names:
                     if u != v:
                         self.graph[u][v] = self.haversine_km(u, v)
+
+
+    def set_neighbors(self, k: int | None = None):
+        self.build_graph(k_neighbors=k)
+
+    def get_city_suggestions(self, query):
+        """Get city suggestions based on user input."""
+        if not query:
+            return self.city_names
+        
+        query_lower = query.lower()
+        suggestions = [city for city in self.city_names if query_lower in city.lower()]
+        return suggestions[:10]  # Limit to 10 suggestions    
