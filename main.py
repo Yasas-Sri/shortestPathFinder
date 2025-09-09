@@ -222,6 +222,7 @@ with col1:
     
 
 with col2:
+    st.subheader("⚙️ Algorithm Selection")
     col_a, col_b = st.columns(2)
     with col_a:  
         algo_choice = st.selectbox("Algorithm", algo_names, index=0) 
@@ -466,7 +467,7 @@ with col2:
 
 
 with col3:
-    st.subheader(" Cities Visualization")
+    st.subheader("🗺️ Cities Visualization")
 
     # Pull the computed path (if any)
     res = st.session_state.get("result")
@@ -730,14 +731,92 @@ with st.expander("Learn More About A* Algorithm"):
 
 with st.expander("Learn More About Dijikstra Algorithm"):
     st.markdown("""
-  
+     ### How Dijkstra’s Algorithm Works:
+
+1. **Initialization**:
+Start with the source city, set d(source) = 0 and all other cities d(city) = ∞. Mark all cities as unvisited.
+
+2. **Selection**:
+Select the unvisited city with the smallest tentative distance d(city) and mark it as visited.
+
+3. **Relaxation (Greedy Choice)**:
+For the selected city u, update the distances for its unvisited neighbors v:
+
+d(v)=min⁡(d(v),d(u)+w(u,v))
+d(v)=min(d(v),d(u)+w(u,v))
+
+where w(u, v) is the weight (distance) between u and v.
+
+4.**Repeat**:
+Repeat the selection and relaxation process for all cities until the destination is reached or all cities have been visited.
+
+5.**Termination**:
+The algorithm finishes when the shortest path to the destination city is found, or when all cities have been processed.
+
+### Why Dijkstra is Efficient:
+
+- Optimal for non-negative weights: Dijkstra’s algorithm guarantees the shortest path for graphs with non-negative edge weights.
+
+- Greedy approach: It uses a greedy strategy, always exploring the most promising cities first (the ones with the smallest current distance).
+
+- Faster than Bellman-Ford: It is generally faster than Bellman-Ford (O(V * log V + E)) when the graph has no negative weights.
+
+### Time Complexity:
+O((V+E)log⁡V)
+
+Where:
+
+- V = Number of cities (vertices).
+
+- E = Number of edges.
+
+The log term comes from using a priority queue (min-heap) for efficient selection of the minimum distance city.
     """
                 )
 
 
 with st.expander("Learn More About BellmanFord Algorithm"):
     st.markdown("""
-  
+     ### How Bellman-Ford Works:
+
+1. **Initialization**:
+Start with the source city and set the distance d(source) = 0 and all other cities d(city) = ∞.
+
+2.**Relaxation**:
+For each edge (u, v) in the graph, if the distance to v through u is shorter than the current distance to v, update d(v).
+
+Relaxation Rule:
+
+d(v)=min⁡(d(v),d(u)+w(u,v))
+
+where w(u, v) is the weight of the edge from u to v.
+
+3.**Repeat Relaxation (V-1 times)**:
+Repeat step 2 for all edges V-1 times where V is the number of cities. This ensures that the shortest paths are found.
+
+4.**Negative Cycle Detection (Optional)**:
+After V-1 iterations, check for negative weight cycles. If any distance can still be updated, it means there’s a negative weight cycle.
+
+5.**Termination**:
+Stop after the V-1 iterations or when no further relaxation is possible. If a negative cycle is detected, report it.
+
+### Why Bellman-Ford is Useful:
+
+- Handles negative weights: Bellman-Ford can work with graphs that contain negative weight edges (unlike Dijkstra).
+
+- Negative cycle detection: It can detect negative weight cycles in the graph, making it useful in applications like currency arbitrage or certain financial models.
+
+- Not optimal for large graphs: It’s slower than Dijkstra’s algorithm since it checks all edges for each city in every iteration (O(V * E) time complexity).
+
+### Time Complexity:
+O(V×E)
+
+
+Where:
+
+- V = Number of cities (vertices).
+
+- E = Number of edges.
     """
                 )
 
