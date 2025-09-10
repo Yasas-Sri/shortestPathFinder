@@ -47,20 +47,20 @@ cd shortest-path-finder
 
 2.Create a Python virtual environment (recommended):
 
-``bash
+```bash
 python -m venv venv
 source venv/bin/activate  # Linux / macOS
 venv\Scripts\activate     # Windows
 
 3.Install dependencies:
 
-``bash
+```bash
 pip install -r requirements.txt
 
 ## Usage
 Launch the Streamlit app:
 
-``bash
+```bash
 streamlit run main.py
 
 
