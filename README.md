@@ -44,24 +44,24 @@ The application is implemented using **Python**, **Streamlit**, and **Plotly** f
 ```bash
 git clone https://github.com/yourusername/shortest-path-finder.git
 cd shortest-path-finder
-
+```
 2.Create a Python virtual environment (recommended):
 
 ```bash
 python -m venv venv
 source venv/bin/activate  # Linux / macOS
 venv\Scripts\activate     # Windows
-
+```
 3.Install dependencies:
 
 ```bash
 pip install -r requirements.txt
-
+```
 ## Usage
 Launch the Streamlit app:
 
 ```bash
 streamlit run main.py
-
+```
 
 
