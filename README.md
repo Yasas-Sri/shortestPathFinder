@@ -1,6 +1,7 @@
 # Shortest Path Finder
 
 ## Overview
+<img width="1920" height="955" alt="Image" src="https://github.com/user-attachments/assets/c65072d4-79e1-47f0-b5bc-97648c7d2056" />
 This project implements an interactive **Shortest Path Finder** for Sri Lankan cities. The application allows users to:
 
 - Select a **source** and **destination** city from a predefined list.
