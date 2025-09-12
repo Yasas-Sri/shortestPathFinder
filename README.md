@@ -64,5 +64,8 @@ Launch the Streamlit app:
 ```bash
 streamlit run main.py
 ```
-
+## Web app
+```bash
+https://pathfinderdeployment-xsmrynaisbucguk6fc9yi3.streamlit.app/ 
+```
 
