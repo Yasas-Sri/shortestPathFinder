@@ -15,24 +15,10 @@ from core.graph import CityGraph
 import folium
 from streamlit_folium import st_folium
 import requests
+from utils.osrm_route import osrm_route
 
-def osrm_route(lat1, lon1, lat2, lon2, overview="full"):
-    """Optional: get real road route from OSRM public server."""
-    url = (
-        "https://router.project-osrm.org/route/v1/driving/"
-        f"{lon1},{lat1};{lon2},{lat2}"
-        f"?overview={overview}&alternatives=false&steps=false&geometries=geojson"
-    )
-    r = requests.get(url, timeout=20)
-    r.raise_for_status()
-    data = r.json()
-    if data.get("code") != "Ok" or not data.get("routes"):
-        raise ValueError(f"Routing failed: {data}")
-    route = data["routes"][0]
-    dist_km = route["distance"] / 1000.0
-    coords = route["geometry"]["coordinates"]  # [ [lon,lat], ... ]
-    latlon = [(lat, lon) for lon, lat in coords]
-    return dist_km, latlon
+
+
 
 
 
@@ -93,48 +79,6 @@ st.markdown("---")
 finder = load_path_finder()
 algo_names = sorted(REGISTRY.keys())
 
-# Check if data was loaded successfully
-# if not finder.data_loaded:
-#     st.error(f" Failed to load data from: {CSV_FILE_PATH}")
-#     st.markdown("""
-#     ### Please check:
-#     1. **File Path**: Make sure the CSV file path is correct
-#     2. **File Format**: Your CSV should have columns: `name_en`, `latitude`, `longitude`
-#     3. **File Location**: Ensure the file exists in the specified location
-    
-#     ### Current Configuration:
-#     ```
-#     CSV_FILE_PATH = "{}"
-#     ```
-    
-#     Update the `CSV_FILE_PATH` variable in the code with your actual file path.
-#     """.format(CSV_FILE_PATH))
-#     st.stop()
-
-# Sidebar with information
-# with st.sidebar:
-#     st.header(" Dataset Information")
-#     st.success(f"Loaded {len(finder.city_names)} cities")
-#     st.info(f" File: {CSV_FILE_PATH}")
-    
-#     st.markdown("---")
-    
-#     # Algorithm Information
-#     st.header("ℹ About A* Algorithm")
-#     st.markdown("""
-#     **A* Search** uses:
-    
-#     - **g(n)**: Actual cost from start to node n
-#     - **h(n)**: Heuristic estimate from n to goal
-#     - **f(n) = g(n) + h(n)**: Total estimated cost
-    
-#     **Heuristic**: Haversine distance
-    
-#     **Properties**:
-#     -  Optimal (finds shortest path)
-#     -  Complete (always finds solution)
-#     -  Efficient (guided by heuristic)
-#     """)
 
 # Main content
 col1, col2, col3 = st.columns([1, 1,1])
@@ -146,7 +90,8 @@ with col1:
     input_method = st.radio(
         "Choose input method:",
         ["Dropdown Selection", "Type City Name"],
-        horizontal=True
+        horizontal=True,
+        key="input_method_radio" 
     )
     
     if input_method == "Dropdown Selection":
@@ -236,6 +181,8 @@ with col2:
     )
 
 
+ # Checkbox to toggle road distance
+    use_road = st.checkbox("Use real road distance (OSRM)", value=False)
 
 
     # Calculate button
@@ -248,7 +195,7 @@ with col2:
             solver = REGISTRY[algo_choice]
             with st.spinner(f"Running {algo_choice}..."):
                     finder.set_neighbors(int(k_neighbors))
-                    result = solver(finder,source_city, destination_city)
+                    result = solver(finder,source_city, destination_city,use_road=use_road)
             st.session_state.result = result
             print("DEBUG result:", result)
             # st.session_state.algo = result.get("algorithm", algo_choice)
@@ -266,202 +213,114 @@ with col2:
 
 
 # with col3:
-#     st.subheader("🗺️ Cities Visualization (Folium)")
+#     st.subheader("🗺️ Cities Visualization")
 
-#     # Build a small DataFrame for convenience
-#     df_cities = pd.DataFrame([
-#         {
-#             "city": city,
-#             "lat": data["lat"],
-#             "lon": data["lon"],
-#             "type": (
-#                 "Source" if "source_city" in locals() and city == source_city
-#                 else "Destination" if "destination_city" in locals() and city == destination_city
-#                 else "Other"
-#             ),
-#         }
-#         for city, data in finder.cities.items()
-#     ])
+#     # # Pull the computed path (if any)
+#     res = st.session_state.get("result")
+#     path = res["path"] if res and res.get("success") else []
+#     path_nodes = set(path)
 
-#     if df_cities.empty:
-#         st.info("No cities to display.")
-#     else:
-#         # Center map on mean location
-#         center = [df_cities["lat"].mean(), df_cities["lon"].mean()]
-#         fmap = folium.Map(location=[7.5, 80.5], zoom_start=7)
+#     # Split nodes
+#     all_names = list(finder.cities.keys())
+#     others = [c for c in all_names if c not in path_nodes]
+#     inter = path[1:-1] if len(path) >= 3 else []  # nodes between src & dst
+#     src_name = path[0] if path else None
+#     dst_name = path[-1] if path else None
 
-#         # Add markers
-#         color_map = {"Source": "red", "Destination": "blue", "Other": "green"}
-#         radius_map = {"Source": 9, "Destination": 9, "Other": 6}
+#     # Optional: hide non-path nodes completely
+#     #if(res):
+#     hide_non_path = st.checkbox("Hide nodes not on the shortest path", value=False)
 
-#         for _, row in df_cities.iterrows():
-#             folium.CircleMarker(
-#                 location=[row.lat, row.lon],
-#                 radius=radius_map.get(row["type"], 6),
-#                 color=color_map.get(row["type"], "green"),
-#                 fill=True,
-#                 fill_color=color_map.get(row["type"], "green"),
-#                 fill_opacity=0.9,
-#                 tooltip=f"{row.city} ({row['type']})",
-#             ).add_to(fmap)
-
-#         # Draw the computed path (straight segments between city coordinates)
-#         res = st.session_state.get("result")
-#         if res and res.get("success") and res.get("path"):
-#             path = res["path"]
-
-#             # Option: toggle to use real road route from OSRM for the overall path
-#             use_osrm = st.checkbox("Draw actual road route (OSRM)", value=False)
-
-#             if use_osrm and len(path) >= 2:
-#                 try:
-#                     lat1, lon1 = finder.cities[path[0]]["lat"], finder.cities[path[0]]["lon"]
-#                     lat2, lon2 = finder.cities[path[-1]]["lat"], finder.cities[path[-1]]["lon"]
-#                     road_km, road_poly = osrm_route(lat1, lon1, lat2, lon2, overview="full")
-#                     folium.PolyLine(road_poly, weight=5, color="orange", opacity=0.8,
-#                                     tooltip=f"Road route ~{road_km:.1f} km").add_to(fmap)
-#                 except Exception as e:
-#                     st.warning(f"OSRM route failed: {e}. Drawing straight segments instead.")
-#                     use_osrm = False  # fall back to straight segments
-
-#             if not use_osrm:
-#                 # Draw straight segments between city nodes in the computed path
-#                 for i in range(len(path) - 1):
-#                     a, b = path[i], path[i + 1]
-#                     lat1, lon1 = finder.cities[a]["lat"], finder.cities[a]["lon"]
-#                     lat2, lon2 = finder.cities[b]["lat"], finder.cities[b]["lon"]
-#                     folium.PolyLine([[lat1, lon1], [lat2, lon2]],
-#                                     weight=5, color="orange", opacity=0.8,
-#                                     tooltip=f"{a} → {b}").add_to(fmap)
-
-#         # Fit bounds to all markers
-#         sw = [df_cities["lat"].min(), df_cities["lon"].min()]
-#         ne = [df_cities["lat"].max(), df_cities["lon"].max()]
-#         fmap.fit_bounds([sw, ne])
-
-#         # Render in Streamlit
-#         st_folium(fmap, width=None, height=420)
-
-
-
-
-
-
-
-
-
-
-
-# with col3:
-#     st.subheader(" Cities Visualization")
-    
-#      # Use stable source/dest (fall back to current widget values)
-#     current_src = st.session_state.get("src", source_city if 'source_city' in locals() else None)
-#     current_dst = st.session_state.get("dst", destination_city if 'destination_city' in locals() else None)
-
-#     # Build DF with robust typing
-#     df_cities = pd.DataFrame([
-#         {
-#             "city": city,
-#             "lat": data["lat"],
-#             "lon": data["lon"],
-#             "type": (
-#                 "Source" if current_src and city == current_src
-#                 else "Destination" if current_dst and city == current_dst
-#                 else "Other"
-#             ),
-#         }
-#         for city, data in finder.cities.items()
-#     ])
-    
-    
-#     # st.plotly_chart(fig_map, use_container_width=True)
 #     fig = go.Figure()
 
-#        # 1) Draw path first (so markers appear on top)
-#     res = st.session_state.get("result")
-#     if res and res.get("success") and res.get("path"):
-#         path = res["path"]
-#         if len(path) >= 2:
-#             lat_path = [finder.cities[c]["lat"] for c in path]
-#             lon_path = [finder.cities[c]["lon"] for c in path]
-#             fig.add_trace(go.Scattermapbox(
-#                 lat=lat_path, lon=lon_path,
-#                 mode="lines",
-#                 line=dict(width=4, color="#4136dd"),
-#                 name="Shortest path"
-#             ))
-
-#     # 1) Other cities as small dots 
-#     others = df_cities[df_cities["type"] == "Other"]
-#     if not others.empty:
-#       fig.add_trace(go.Scattermapbox(
-#          lat=others["lat"], lon=others["lon"],
-#          mode="markers",
-#          hovertext=others["city"],
-#          hoverinfo="text",
-#          marker=dict(size=8, color="#2ecc71", opacity=0.9, symbol="circle"),
-#          name="Other"
-#        ))
-
-    
-#        # 3) Source marker (on top)
-#     src = df_cities[df_cities["type"] == "Source"]
-#     if not src.empty:
-#         # halo (draw first so it stays behind)
+#     # 1) Path line (draw first so markers appear on top)
+#     if len(path) >= 2:
+#         lat_path = [finder.cities[c]["lat"] for c in path]
+#         lon_path = [finder.cities[c]["lon"] for c in path]
 #         fig.add_trace(go.Scattermapbox(
-#          lat=src["lat"], lon=src["lon"],
-#          mode="markers",
-#         #  marker=dict(size=30, color="rgba(255,255,255,0.9)", symbol="circle"),
-#          hoverinfo="skip",
-#          name="",
-#          showlegend=False
-#     ))
-#     # marker
+#             lat=lat_path, lon=lon_path,
+#             mode="lines",
+#             line=dict(width=4, color="#4136dd"),
+#             name="Shortest path",
+#             showlegend=False
+#         ))
+
+#     # 2) Non-path nodes → gray (or hidden)
+#     if not hide_non_path and others:
 #         fig.add_trace(go.Scattermapbox(
-#           lat=src["lat"], lon=src["lon"],
-#           mode="markers+text",
-#           marker=dict(size=10, color="#e74c3c", symbol="circle"),
-#           text=src["city"], textposition="top center",
-#           hovertext=src["city"], hoverinfo="text",
-#          name="Source"
-#     ))
-    
+#             lat=[finder.cities[c]["lat"] for c in others],
+#             lon=[finder.cities[c]["lon"] for c in others],
+#             mode="markers",
+#             marker=dict(size=8, color="lightgray", opacity=0.45, symbol="circle"),
+#             text=others, hoverinfo="text", name="Other", showlegend=False
+#         ))
 
-#     # 4) Destination marker (on top)
-#     dst = df_cities[df_cities["type"] == "Destination"]
-#     if not dst.empty:
+#     # 3) Intermediate path nodes (not src/dst) → gold
+#     if inter:
 #         fig.add_trace(go.Scattermapbox(
-#          lat=dst["lat"], lon=dst["lon"],
-#          mode="markers",
-#         #  marker=dict(size=30, color="rgba(255,255,255,0.9)", symbol="circle"),
-#          hoverinfo="skip",
-#          name="",
-#          showlegend=False
-#     ))
-#     fig.add_trace(go.Scattermapbox(
-#         lat=dst["lat"], lon=dst["lon"],
-#         mode="markers+text",
-#         marker=dict(size=10, color="#3498db", symbol="circle"),
-#         text=dst["city"], textposition="top center",
-#         hovertext=dst["city"], hoverinfo="text",
-#         name="Destination"
-#     ))
+#             lat=[finder.cities[c]["lat"] for c in inter],
+#             lon=[finder.cities[c]["lon"] for c in inter],
+#             mode="markers+text",
+#             marker=dict(size=10, color="#f1c40f", symbol="circle"),
+#             text=inter, textposition="top center",
+#             hovertext=inter, hoverinfo="text",
+#             name="Path nodes", showlegend=True
+#         ))
 
+#     # 4) Source with halo
+#     if src_name:
+#         lat_s, lon_s = finder.cities[src_name]["lat"], finder.cities[src_name]["lon"]
+#         fig.add_trace(go.Scattermapbox(  # halo
+#             lat=[lat_s], lon=[lon_s], mode="markers",
+#             # marker=dict(size=28, color="rgba(255,255,255,0.9)", symbol="circle"),
+#             hoverinfo="skip", name="", showlegend=False
+#         ))
+#         fig.add_trace(go.Scattermapbox(  # marker
+#             lat=[lat_s], lon=[lon_s], mode="markers+text",
+#             marker=dict(size=10, color="#e74c3c", symbol="circle"),
+#             text=[src_name], textposition="top center",
+#             hovertext=[src_name], hoverinfo="text",
+#             name="Source"
+#         ))
 
-#     # Layout: center + OSM tiles + keep UI state across reruns
+#     # 5) Destination with halo
+#     if dst_name:
+#         lat_d, lon_d = finder.cities[dst_name]["lat"], finder.cities[dst_name]["lon"]
+#         fig.add_trace(go.Scattermapbox(  # halo
+#             lat=[lat_d], lon=[lon_d], mode="markers",
+#             # marker=dict(size=28, color="rgba(255,255,255,0.9)", symbol="circle"),
+#             hoverinfo="skip", name="", showlegend=False
+#         ))
+#         fig.add_trace(go.Scattermapbox(  # marker
+#             lat=[lat_d], lon=[lon_d], mode="markers+text",
+#             marker=dict(size=10, color="#3498db", symbol="circle"),
+#             text=[dst_name], textposition="top center",
+#             hovertext=[dst_name], hoverinfo="text",
+#             name="Destination"
+#         ))
+
+#     # Layout
+#     # (center on path if exists, else on all cities)
+#     if path:
+#         center_lat = sum(finder.cities[c]["lat"] for c in path) / len(path)
+#         center_lon = sum(finder.cities[c]["lon"] for c in path) / len(path)
+#     else:
+#         df_cities = pd.DataFrame([
+#             {"city": c, "lat": finder.cities[c]["lat"], "lon": finder.cities[c]["lon"]}
+#             for c in all_names
+#         ])
+#         center_lat = df_cities["lat"].mean()
+#         center_lon = df_cities["lon"].mean()
+
 #     fig.update_layout(
-#        mapbox=dict(
-#          style="open-street-map",
-#          center=dict(lat=df_cities["lat"].mean(), lon=df_cities["lon"].mean()),
-#          zoom=6.5
-#       ),
-#        margin=dict(l=0, r=0, t=30, b=0),
-#        uirevision="keep"  # keeps zoom/position on widget changes
-# )
+#         mapbox=dict(style="open-street-map", center=dict(lat=center_lat, lon=center_lon), zoom=6.5),
+#         margin=dict(l=0, r=0, t=30, b=0),
+#         uirevision="keep",
+#         legend=dict(orientation="v", y=0.02)
+#     )
 
-#     # IMPORTANT: enable mouse wheel zoom in Streamlit
 #     st.plotly_chart(fig, use_container_width=True, config={"scrollZoom": True})
+
 
 
 
@@ -469,7 +328,7 @@ with col2:
 with col3:
     st.subheader("🗺️ Cities Visualization")
 
-    # Pull the computed path (if any)
+    # Get the computed path (if any)
     res = st.session_state.get("result")
     path = res["path"] if res and res.get("success") else []
     path_nodes = set(path)
@@ -477,103 +336,145 @@ with col3:
     # Split nodes
     all_names = list(finder.cities.keys())
     others = [c for c in all_names if c not in path_nodes]
-    inter = path[1:-1] if len(path) >= 3 else []  # nodes between src & dst
+    inter = path[1:-1] if len(path) >= 3 else []
     src_name = path[0] if path else None
     dst_name = path[-1] if path else None
 
-    # Optional: hide non-path nodes completely
-    #if(res):
+    # Checkbox: hide nodes not in the path
     hide_non_path = st.checkbox("Hide nodes not on the shortest path", value=False)
 
     fig = go.Figure()
 
-    # 1) Path line (draw first so markers appear on top)
+    # --- 1) Draw path line ---
     if len(path) >= 2:
-        lat_path = [finder.cities[c]["lat"] for c in path]
-        lon_path = [finder.cities[c]["lon"] for c in path]
-        fig.add_trace(go.Scattermapbox(
-            lat=lat_path, lon=lon_path,
-            mode="lines",
-            line=dict(width=4, color="#4136dd"),
-            name="Shortest path",
-            showlegend=False
-        ))
+        if use_road:
+            # Real road: fetch polyline for each segment
+            road_lat = []
+            road_lon = []
+            total_distance = 0
+            for i in range(len(path)-1):
+                a, b = path[i], path[i+1]
+                dist_km, coords = osrm_route(
+                    finder.cities[a]['lat'], finder.cities[a]['lon'],
+                    finder.cities[b]['lat'], finder.cities[b]['lon'],
+                    overview="full"  # detailed polyline
+                )
+                total_distance += dist_km
+                lat_segment, lon_segment = zip(*coords)
+                road_lat.extend(lat_segment)
+                road_lon.extend(lon_segment)
 
-    # 2) Non-path nodes → gray (or hidden)
+                # Draw each segment
+                fig.add_trace(go.Scattermapbox(
+                    lat=lat_segment,
+                    lon=lon_segment,
+                    mode="lines",
+                    line=dict(width=4, color="blue"),
+                    showlegend=False
+                ))
+
+        else:
+            # Haversine: straight lines between nodes
+            lat_path = [finder.cities[c]["lat"] for c in path]
+            lon_path = [finder.cities[c]["lon"] for c in path]
+            total_distance = sum(
+                finder.graph[path[i]][path[i+1]] for i in range(len(path)-1)
+            )
+            fig.add_trace(go.Scattermapbox(
+                lat=lat_path,
+                lon=lon_path,
+                mode="lines",
+                line=dict(width=4, color="#4136dd"),
+                showlegend=False
+            ))
+
+        # st.success(f"Total Path Distance: {total_distance:.2f} km")
+
+    # --- 2) Other nodes (gray) ---
     if not hide_non_path and others:
         fig.add_trace(go.Scattermapbox(
             lat=[finder.cities[c]["lat"] for c in others],
             lon=[finder.cities[c]["lon"] for c in others],
             mode="markers",
             marker=dict(size=8, color="lightgray", opacity=0.45, symbol="circle"),
-            text=others, hoverinfo="text", name="Other", showlegend=False
+            text=others,
+            hoverinfo="text",
+            name="Other",
+            showlegend=False
         ))
 
-    # 3) Intermediate path nodes (not src/dst) → gold
+    # --- 3) Intermediate path nodes (gold) ---
     if inter:
         fig.add_trace(go.Scattermapbox(
             lat=[finder.cities[c]["lat"] for c in inter],
             lon=[finder.cities[c]["lon"] for c in inter],
             mode="markers+text",
-            marker=dict(size=10, color="#f1c40f", symbol="circle"),
-            text=inter, textposition="top center",
-            hovertext=inter, hoverinfo="text",
-            name="Path nodes", showlegend=True
+            marker=dict(size=10, color="gold", symbol="circle"),
+            text=inter,
+            textposition="top center",
+            hovertext=inter,
+            hoverinfo="text",
+            name="Path nodes",
+            showlegend=True
         ))
 
-    # 4) Source with halo
+    # --- 4) Source marker ---
     if src_name:
         lat_s, lon_s = finder.cities[src_name]["lat"], finder.cities[src_name]["lon"]
-        fig.add_trace(go.Scattermapbox(  # halo
-            lat=[lat_s], lon=[lon_s], mode="markers",
-            # marker=dict(size=28, color="rgba(255,255,255,0.9)", symbol="circle"),
-            hoverinfo="skip", name="", showlegend=False
-        ))
-        fig.add_trace(go.Scattermapbox(  # marker
-            lat=[lat_s], lon=[lon_s], mode="markers+text",
-            marker=dict(size=10, color="#e74c3c", symbol="circle"),
-            text=[src_name], textposition="top center",
-            hovertext=[src_name], hoverinfo="text",
+        fig.add_trace(go.Scattermapbox(
+            lat=[lat_s],
+            lon=[lon_s],
+            mode="markers+text",
+            marker=dict(size=12, color="red", symbol="circle"),
+            text=[src_name],
+            textposition="top center",
+            hovertext=[src_name],
+            hoverinfo="text",
             name="Source"
         ))
 
-    # 5) Destination with halo
+    # --- 5) Destination marker ---
     if dst_name:
         lat_d, lon_d = finder.cities[dst_name]["lat"], finder.cities[dst_name]["lon"]
-        fig.add_trace(go.Scattermapbox(  # halo
-            lat=[lat_d], lon=[lon_d], mode="markers",
-            # marker=dict(size=28, color="rgba(255,255,255,0.9)", symbol="circle"),
-            hoverinfo="skip", name="", showlegend=False
-        ))
-        fig.add_trace(go.Scattermapbox(  # marker
-            lat=[lat_d], lon=[lon_d], mode="markers+text",
-            marker=dict(size=10, color="#3498db", symbol="circle"),
-            text=[dst_name], textposition="top center",
-            hovertext=[dst_name], hoverinfo="text",
+        fig.add_trace(go.Scattermapbox(
+            lat=[lat_d],
+            lon=[lon_d],
+            mode="markers+text",
+            marker=dict(size=12, color="blue", symbol="circle"),
+            text=[dst_name],
+            textposition="top center",
+            hovertext=[dst_name],
+            hoverinfo="text",
             name="Destination"
         ))
 
-    # Layout
-    # (center on path if exists, else on all cities)
+    # --- Layout ---
     if path:
         center_lat = sum(finder.cities[c]["lat"] for c in path) / len(path)
         center_lon = sum(finder.cities[c]["lon"] for c in path) / len(path)
     else:
-        df_cities = pd.DataFrame([
-            {"city": c, "lat": finder.cities[c]["lat"], "lon": finder.cities[c]["lon"]}
-            for c in all_names
-        ])
-        center_lat = df_cities["lat"].mean()
-        center_lon = df_cities["lon"].mean()
+        center_lat = sum(finder.cities[c]["lat"] for c in all_names) / len(all_names)
+        center_lon = sum(finder.cities[c]["lon"] for c in all_names) / len(all_names)
 
     fig.update_layout(
-        mapbox=dict(style="open-street-map", center=dict(lat=center_lat, lon=center_lon), zoom=6.5),
+        mapbox=dict(
+            style="open-street-map",
+            center=dict(lat=center_lat, lon=center_lon),
+            zoom=6.5
+        ),
         margin=dict(l=0, r=0, t=30, b=0),
         uirevision="keep",
         legend=dict(orientation="v", y=0.02)
     )
 
+    # Scroll-to-zoom enabled
     st.plotly_chart(fig, use_container_width=True, config={"scrollZoom": True})
+
+
+
+
+
+
 
 
 

@@ -1,58 +1,50 @@
 import time
 from . import register
+from utils.osrm_route import osrm_route
 
 # Register this algorithm under the name "Bellman-Ford"
 @register("Bellman-Ford")
-def solve_bellman_ford(graph, start: str, end: str):
-    """
-    Bellman-Ford algorithm implementation.
-    Finds the shortest path from 'start' to 'end'.
-    Detects negative weight cycles if they exist.
-    """
+def solve_bellman_ford(graph, start: str, end: str, use_road=False):
+    t0 = time.time()
 
-    t0 = time.time()  # Start timer for performance measurement
-
-    # Step 1: Initialize distances
-    #   - All nodes set to infinity distance
-    #   - Start node distance = 0
     distance = {c: float('inf') for c in graph.city_names}
     distance[start] = 0
-    predecessor = {}   # To keep track of shortest path tree
-    steps, visited = 0, []  # For counting relaxations and visited nodes
+    predecessor = {}
+    steps, visited = 0, []
 
-    # Step 2: Relax edges |V|-1 times (where V = number of vertices)
+    # Relax edges |V|-1 times (where V = number of vertices)
     for _ in range(len(graph.city_names) - 1):
-        updated = False  # Track if any distance was updated in this round
+        updated = False
 
-        for u in graph.graph:                  # Loop through all nodes
-            for v, w in graph.graph[u].items(): # Check each edge (u -> v with weight w)
+        for u in graph.graph:
+            for v, w in graph.graph[u].items():
+                # If road distance is enabled, use OSRM for real distance
+                if use_road:
+                    lat1, lon1 = graph.cities[u]['lat'], graph.cities[u]['lon']
+                    lat2, lon2 = graph.cities[v]['lat'], graph.cities[v]['lon']
+                    dist_km, _ = osrm_route(lat1, lon1, lat2, lon2, overview="simplified")
+                    w = dist_km  # use road distance as the weight
 
-                # If going through u gives a shorter path to v, update it
                 if distance[u] + w < distance[v]:
                     distance[v] = distance[u] + w
                     predecessor[v] = u
                     updated = True
                     steps += 1
 
-                    # Record v as "visited" if not already
                     if v not in visited:
                         visited.append(v)
 
-        # If no updates in this round → algorithm can stop early
         if not updated:
             break
 
-    # Step 3: Check for negative weight cycles
+    # Check for negative weight cycles
     for u in graph.graph:
         for v, w in graph.graph[u].items():
-            # If we can still relax an edge → negative cycle exists
             if distance[u] + w < distance[v]:
                 return _fail(steps, time.time() - t0, "Bellman-Ford", visited, cycle=True)
 
-    # Step 4: Reconstruct shortest path from start to end
     path = _reconstruct(predecessor, start, end)
 
-    # Step 5: Return results (success)
     return _pack(path, distance[end], steps, time.time() - t0, "Bellman-Ford", visited)
 
 

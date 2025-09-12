@@ -199,11 +199,14 @@
 # algos/astar.py
 import time, heapq
 from . import register
+from utils.osrm_route import osrm_route
 
 @register("A*")
-def solve(graph, start: str, end: str):
+def solve(graph, start: str, end: str, use_road=False):
     t0 = time.time()
-    def h(x): return graph.haversine_km(x, end)
+    
+    def h(x): 
+        return graph.haversine_km(x, end) if not use_road else osrm_route(graph.cities[x]['lat'], graph.cities[x]['lon'], graph.cities[end]['lat'], graph.cities[end]['lon'])[0]
 
     open_pq = [(0.0, start)]
     open_set = {start}
@@ -218,14 +221,16 @@ def solve(graph, start: str, end: str):
     while open_pq:
         _, u = heapq.heappop(open_pq)
         if u in open_set: open_set.remove(u)
-        steps += 1; visited.append(u)
+        steps += 1
+        visited.append(u)
 
         if u == end:
             path = _reconstruct(came, start, end)
             return _pack(path, g[end], steps, time.time()-t0, "A*", visited)
 
         for v, w in graph.graph[u].items():
-            ng = g[u] + w
+            # Use road distance if needed
+            ng = g[u] + (osrm_route(graph.cities[u]['lat'], graph.cities[u]['lon'], graph.cities[v]['lat'], graph.cities[v]['lon'])[0] if use_road else w)
             if ng < g[v]:
                 came[v] = u
                 g[v] = ng
@@ -236,6 +241,7 @@ def solve(graph, start: str, end: str):
 
     return _fail(steps, time.time()-t0, "A*", visited)
 
+      
 
 def _reconstruct(prev, s, t):
     path = [t]
